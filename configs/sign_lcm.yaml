@@ -1,0 +1,149 @@
+# SignLCM - Latent Consistency Model Training Configuration
+# Real-time Sign Language Generation via Consistency Distillation
+
+FOLDER: 'experiments_lcm'
+TEST_FOLDER: 'experiments_lcm_test'
+NAME: 'sign_lcm_phoenix'
+
+# ============== DATA ==============
+DATA:
+  DATASET: 'phoenix14t'
+  DATA_ROOT: '/home/user/Projects/Data/new_phoenix'
+  
+  # Input mode: 'text' or 'gloss'
+  INPUT_MODE: 'text'  # 'text' for Text-to-Pose, 'gloss' for Gloss-to-Pose
+  
+  # File extensions
+  SRC_LANG: 'text'
+  TRG_LANG: 'skels'
+  GLOSS_LANG: 'gloss'
+  FILES_LANG: 'files'
+  
+  # Data paths
+  TRAIN_PATH: '/home/user/Projects/Data/new_phoenix/train'
+  DEV_PATH: '/home/user/Projects/Data/new_phoenix/dev'
+  TEST_PATH: '/home/user/Projects/Data/new_phoenix/test'
+  
+  MAX_SENT_LENGTH: 300
+  SKIP_FRAMES: 1
+  
+  # Pose settings
+  NUM_JOINTS: 50
+  JOINT_DIM: 3
+  TRG_SIZE: 150
+  USE_COUNTER: true
+  
+  # Sign-IDD 7D Representation
+  USE_7D: true
+  TRG_SIZE_7D: 350
+
+# ============== MODEL ==============
+MODEL:
+  # Pretrained VAE
+  VAE:
+    CHECKPOINT: 'checkpoints/vae/sign_vae_best.ckpt'
+    LATENT_DIM: 256
+    FREEZE: true
+  
+  # Pretrained SignLD (Teacher)
+  TEACHER:
+    CHECKPOINT: 'checkpoints/sign_ld/sign_ld_best.ckpt'
+    FREEZE: true
+  
+  # Text Encoder (same as SignLD)
+  TEXT_ENCODER:
+    TYPE: 'flan-t5'
+    
+    CLIP:
+      MODEL_NAME: 'ViT-L/14'
+      EMBED_DIM: 768
+      FREEZE: true
+    
+    MBART:
+      MODEL_NAME: 'facebook/mbart-large-cc25'
+      EMBED_DIM: 1024
+      FREEZE: true
+    
+    FLAN_T5:
+      MODEL_NAME: 'google/flan-t5-base'
+      EMBED_DIM: 768
+      FREEZE: true
+      USE_ENCODER_ONLY: true
+    
+    T5:
+      MODEL_NAME: 'sentence-transformers/sentence-t5-large'
+      EMBED_DIM: 768
+      FREEZE: true
+  
+  # LCM Student Denoiser (initialized from Teacher)
+  DENOISER:
+    TYPE: 'transformer'
+    HIDDEN_DIM: 512
+    NUM_LAYERS: 8
+    NUM_HEADS: 8
+    DROPOUT: 0.1
+    
+    CROSS_ATTENTION:
+      ENABLED: true
+      NUM_HEADS: 8
+    
+    TIME_EMBED_DIM: 256
+    CONDITION_DROP_PROB: 0.0  # No dropout for LCM
+
+# ============== LCM SETTINGS ==============
+LCM:
+  # Consistency Distillation
+  NUM_DDIM_TIMESTEPS: 50       # Teacher DDIM steps
+  NUM_LCM_TIMESTEPS: 4         # Student LCM steps (target)
+  
+  # EMA settings
+  EMA_DECAY: 0.95
+  EMA_UPDATE_EVERY: 1
+  
+  # Skipping strategy
+  SKIPPING_STRATEGY: 'uniform'  # 'uniform', 'trailing'
+  
+  # Loss settings
+  LOSS:
+    TYPE: 'huber'  # 'mse', 'huber'
+    HUBER_DELTA: 0.1
+  
+  # Guidance
+  W_MIN: 3.0
+  W_MAX: 15.0
+
+# ============== TRAINING ==============
+TRAINING:
+  BATCH_SIZE: 32
+  EPOCHS: 500
+  LEARNING_RATE: 1.0e-5  # Lower LR for distillation
+  WEIGHT_DECAY: 0.0
+  WARMUP_STEPS: 500
+  
+  # Gradient
+  GRADIENT_ACCUMULATION: 2
+  MAX_GRAD_NORM: 1.0
+  
+  # Checkpointing
+  SAVE_DIR: 'checkpoints/sign_lcm'
+  SAVE_EVERY: 20
+  
+  DEVICE: 'cuda'
+  NUM_WORKERS: 4
+
+# ============== INFERENCE ==============
+INFERENCE:
+  # Target: 1-4 steps for real-time
+  NUM_INFERENCE_STEPS: 1  # 1, 2, 4
+  CFG_SCALE: 7.5
+  
+  # Speed benchmark
+  BENCHMARK:
+    ENABLED: true
+    NUM_RUNS: 100
+    WARMUP_RUNS: 10
+
+# ============== EVALUATION ==============
+EVAL:
+  BATCH_SIZE: 32
+  METRICS: ['mpjpe', 'pampjpe', 'dtw', 'fid', 'bleu', 'inference_time']

@@ -1,0 +1,127 @@
+# SignLCM - VAE Training Configuration
+# 4D Bone Representation VAE for Sign Language Production
+
+FOLDER: 'experiments_recons'
+TEST_FOLDER: 'experiments_recons_test'
+NAME: 'sign_vae_phoenix'
+
+# ============== DATA ==============
+DATA:
+  DATASET: 'phoenix14t'  # phoenix14t, how2sign, ustc-csl
+  DATA_ROOT: '/home/user/Projects/Data/new_phoenix'
+  
+  # Input mode: 'text' or 'gloss'
+  INPUT_MODE: 'text'  # 'text' for Text-to-Pose, 'gloss' for Gloss-to-Pose
+  
+  # File extensions
+  SRC_LANG: 'text'     # Source: text sentences
+  TRG_LANG: 'skels'    # Target: skeleton poses
+  GLOSS_LANG: 'gloss'  # Gloss annotations (optional)
+  FILES_LANG: 'files'  # File identifiers
+  
+  # Data paths
+  TRAIN_PATH: '/home/user/Projects/Data/new_phoenix/train'
+  DEV_PATH: '/home/user/Projects/Data/new_phoenix/dev'
+  TEST_PATH: '/home/user/Projects/Data/new_phoenix/test'
+  
+  # Sequence settings
+  MAX_SENT_LENGTH: 300
+  SKIP_FRAMES: 1
+  
+  # Pose settings
+  NUM_JOINTS: 50        # Number of skeleton joints
+  JOINT_DIM: 3          # 3D coordinates (original)
+  TRG_SIZE: 150         # NUM_JOINTS * JOINT_DIM (original 3D)
+  USE_COUNTER: true     # Progressive Transformer counter
+  
+  # Sign-IDD 7D Representation
+  # Each joint: [xyz(3) + bone_length(1) + bone_direction(3)] = 7D
+  # 50 joints × 7D = 350D
+  USE_7D: true
+  TRG_SIZE_7D: 350      # NUM_JOINTS * 7
+
+# ============== MODEL ==============
+MODEL:
+  # Text Encoder (for consistency with other configs)
+  TEXT_ENCODER:
+    # Options: 'clip', 'mbart', 'flan-t5', 't5'
+    TYPE: 'flan-t5'
+    
+    # CLIP settings
+    CLIP:
+      MODEL_NAME: 'ViT-L/14'
+      EMBED_DIM: 768
+      FREEZE: true
+    
+    # mBART settings (for multilingual, gloss)
+    MBART:
+      MODEL_NAME: 'facebook/mbart-large-cc25'
+      EMBED_DIM: 1024
+      FREEZE: false
+      FINETUNE_LAYERS: 2
+    
+    # Flan-T5 settings (for text understanding)
+    FLAN_T5:
+      MODEL_NAME: 'google/flan-t5-base'  # base, large, xl
+      EMBED_DIM: 768  # base: 768, large: 1024, xl: 2048
+      FREEZE: true
+      USE_ENCODER_ONLY: true
+    
+    # T5 settings
+    T5:
+      MODEL_NAME: 'sentence-transformers/sentence-t5-large'
+      EMBED_DIM: 768
+      FREEZE: true
+
+  # VAE Architecture (Simple Transformer + Length-Aware Decoder)
+  VAE:
+    LATENT_DIM: 256
+    HIDDEN_DIM: 512
+    NUM_LAYERS: 4
+    NUM_HEADS: 8
+    DROPOUT: 0.1
+
+    # Q-Former settings
+    # Compresses variable-length T to fixed K tokens
+    NUM_QUERIES: 8  # K = number of latent tokens
+    # Latent shape: [B, NUM_QUERIES, LATENT_DIM] = [B, 8, 256]
+    
+    # Decoder type: 'default' or 'spl'
+    # 'default': Standard transformer decoder
+    # 'spl': Semantic Pose Learning (kinematic tree based)
+    DECODER_TYPE: 'default'  # 'spl' for better anatomical consistency
+    
+    # SPL-specific settings (only used if DECODER_TYPE='spl')
+    SPL:
+      HIDDEN_DIM: 256       # Hidden size for joint predictors
+      NUM_LAYERS: 3         # MLP layers per joint
+      SPATIAL_INTERACTION: true  # Cross-attention between body parts
+
+# ============== TRAINING ==============
+TRAINING:
+  BATCH_SIZE: 64
+  EPOCHS: 500
+  LEARNING_RATE: 1.0e-4
+  WEIGHT_DECAY: 0.01
+  WARMUP_STEPS: 1000
+  
+  # Loss weights (Sign-IDD style)
+  LOSS:
+    RECON_WEIGHT: 1.0
+    KL_WEIGHT: 1.0e-4
+    POSITION_WEIGHT: 1.0        # Loss on xyz components
+    BONE_DIRECTION_WEIGHT: 1.0  # Loss on direction components
+    VELOCITY_WEIGHT: 0.1
+    KL_ANNEAL_STEPS: 10000
+  
+  # Checkpointing
+  SAVE_DIR: 'checkpoints/vae'
+  SAVE_EVERY: 10
+  
+  DEVICE: 'cuda'
+  NUM_WORKERS: 4
+
+# ============== EVALUATION ==============
+EVAL:
+  BATCH_SIZE: 32
+  METRICS: ['mpjpe', 'pampjpe', 'dtw', 'fid']

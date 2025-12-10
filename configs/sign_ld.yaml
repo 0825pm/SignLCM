@@ -1,0 +1,155 @@
+# SignLCM - Latent Diffusion Training Configuration
+# Sign Language Latent Diffusion Model (SignLD)
+
+FOLDER: 'experiments_t2m'
+TEST_FOLDER: 'experiments_t2m_test'
+NAME: 'sign_ld_phoenix'
+
+# ============== DATA ==============
+DATA:
+  DATASET: 'phoenix14t'
+  DATA_ROOT: '/home/user/Projects/Data/new_phoenix'
+  
+  # Input mode: 'text' or 'gloss'
+  INPUT_MODE: 'text'  # 'text' for Text-to-Pose, 'gloss' for Gloss-to-Pose
+  
+  # File extensions
+  SRC_LANG: 'text'
+  TRG_LANG: 'skels'
+  GLOSS_LANG: 'gloss'
+  FILES_LANG: 'files'
+  
+  # Data paths
+  TRAIN_PATH: '/home/user/Projects/Data/new_phoenix/train'
+  DEV_PATH: '/home/user/Projects/Data/new_phoenix/dev'
+  TEST_PATH: '/home/user/Projects/Data/new_phoenix/test'
+  
+  MAX_SENT_LENGTH: 300
+  SKIP_FRAMES: 1
+  
+  # Pose settings
+  NUM_JOINTS: 50
+  JOINT_DIM: 3
+  TRG_SIZE: 150
+  USE_COUNTER: true
+  
+  # Sign-IDD 7D Representation
+  USE_7D: true
+  TRG_SIZE_7D: 350
+
+# ============== MODEL ==============
+MODEL:
+  # Pretrained VAE
+  VAE:
+    CHECKPOINT: 'checkpoints/vae/sign_vae_best.ckpt'
+    LATENT_DIM: 256
+    HIDDEN_DIM: 512
+    NUM_LAYERS: 4
+    NUM_HEADS: 8
+    DROPOUT: 0.1
+    FREEZE: true
+    # Q-Former settings
+    # Compresses variable-length T to fixed K tokens
+    NUM_QUERIES: 8  # K = number of latent tokens
+    # Latent shape: [B, NUM_QUERIES, LATENT_DIM] = [B, 8, 256]
+  
+  # Text Encoder
+  TEXT_ENCODER:
+    # Options: 'clip', 'mbart', 'flan-t5', 't5'
+    TYPE: 'flan-t5'
+    
+    # CLIP settings
+    CLIP:
+      MODEL_NAME: 'ViT-L/14'
+      EMBED_DIM: 768
+      FREEZE: true
+    
+    # mBART settings (for multilingual, gloss)
+    MBART:
+      MODEL_NAME: 'facebook/mbart-large-cc25'
+      EMBED_DIM: 1024
+      FREEZE: false
+      FINETUNE_LAYERS: 2
+    
+    # Flan-T5 settings (for text understanding)
+    FLAN_T5:
+      MODEL_NAME: 'google/flan-t5-base'  # base, large, xl
+      EMBED_DIM: 768  # base: 768, large: 1024, xl: 2048
+      FREEZE: true
+      USE_ENCODER_ONLY: true
+    
+    # T5 settings
+    T5:
+      MODEL_NAME: 'sentence-transformers/sentence-t5-large'
+      EMBED_DIM: 768
+      FREEZE: true
+  
+  # Diffusion Denoiser
+  DENOISER:
+    TYPE: 'transformer'  # 'transformer', 'mamba'
+    HIDDEN_DIM: 512
+    NUM_LAYERS: 8
+    NUM_HEADS: 8
+    DROPOUT: 0.1
+    
+    # Cross-attention settings
+    CROSS_ATTENTION:
+      ENABLED: true
+      NUM_HEADS: 8
+    
+    # Time embedding
+    TIME_EMBED_DIM: 256
+    
+    # Condition settings
+    CONDITION_DROP_PROB: 0.1  # For CFG training
+  
+  # Diffusion settings
+  DIFFUSION:
+    NUM_TRAIN_TIMESTEPS: 1000
+    BETA_SCHEDULE: 'scaled_linear'  # 'linear', 'scaled_linear', 'cosine'
+    BETA_START: 0.00085
+    BETA_END: 0.012
+    PREDICTION_TYPE: 'epsilon'  # 'epsilon', 'v_prediction', 'sample'
+  
+  # Length Predictor (predicts sequence length from text)
+  LENGTH_PREDICTOR:
+    HIDDEN_DIM: 256
+    MIN_LENGTH: 10
+    MAX_LENGTH: 500
+    LOSS_WEIGHT: 1.0
+
+# ============== TRAINING ==============
+TRAINING:
+  BATCH_SIZE: 32
+  EPOCHS: 1000
+  LEARNING_RATE: 1.0e-4
+  WEIGHT_DECAY: 0.01
+  WARMUP_STEPS: 2000
+  
+  # Loss
+  LOSS:
+    TYPE: 'mse'
+    
+  # CFG (Classifier-Free Guidance)
+  CFG:
+    ENABLED: true
+    GUIDANCE_SCALE: 7.5
+    UNCOND_PROB: 0.1
+  
+  # Checkpointing
+  SAVE_DIR: 'checkpoints/sign_ld'
+  SAVE_EVERY: 50
+  
+  DEVICE: 'cuda'
+  NUM_WORKERS: 4
+
+# ============== INFERENCE ==============
+INFERENCE:
+  SCHEDULER: 'ddim'  # 'ddpm', 'ddim'
+  NUM_INFERENCE_STEPS: 50
+  CFG_SCALE: 7.5
+
+# ============== EVALUATION ==============
+EVAL:
+  BATCH_SIZE: 32
+  METRICS: ['mpjpe', 'pampjpe', 'dtw', 'fid', 'bleu']
